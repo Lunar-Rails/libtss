@@ -78,6 +78,8 @@ const (
 	bolt3PerCommitmentPoint  = "025f7117a78150fe2ef97db7cfc83bd57b2e2c0d0dd25eaf467a4a1c2a45ce1486"
 	bolt3LocalPublicKey      = "0235f2dbfaa89b57ec7b055afe29849ef7ddfeb1cefdb9ebdc43f5494984db29e5"
 	bolt3RevocationPublicKey = "02916e326636d19c33f13e8c0c3a03dd157f332f3e99c317c141dd865eb01f8ff0"
+	// SHA256(per_commitment_point || basepoint): the tweak LND sends.
+	bolt3LocalTweak = "cbcdd70fcfad15ea8e9e5c5a12365cf00912504f08ce01593689dd426bca9ff0"
 )
 
 func mustHex(t *testing.T, value string) []byte {
@@ -115,6 +117,22 @@ func TestBolt3(t *testing.T) {
 	if key, _ := revocation.GroupKey(); !bytes.Equal(key, mustHex(t, bolt3RevocationPublicKey)) {
 		t.Fatalf("revocation key %x", key)
 	}
+	fromTweak, err := Bolt3DeriveFromTweak(shares[0], mustHex(t, bolt3LocalTweak))
+	if err != nil {
+		t.Fatalf("Bolt3DeriveFromTweak: %v", err)
+	}
+	defer fromTweak.Free()
+	if key, _ := fromTweak.GroupKey(); !bytes.Equal(key, mustHex(t, bolt3LocalPublicKey)) {
+		t.Fatalf("key from tweak %x", key)
+	}
+
+	fromTweakPackage, err := Bolt3DeriveFromTweakPublicKeys(pkg, mustHex(t, bolt3LocalTweak))
+	if err != nil {
+		t.Fatalf("Bolt3DeriveFromTweakPublicKeys: %v", err)
+	}
+	if decoded, err := decodePublicKeyPackage(fromTweakPackage); err != nil || !bytes.Equal(decoded.VerifyingKey, mustHex(t, bolt3LocalPublicKey)) {
+		t.Fatalf("package key from tweak: %v", err)
+	}
 
 	for want, derive := range map[string]func([]byte, []byte) ([]byte, error){
 		bolt3LocalPublicKey:      Bolt3DerivePublicKeys,
@@ -135,6 +153,9 @@ func TestBolt3(t *testing.T) {
 
 	if _, err := Bolt3DeriveRevocation(shares[0], point, bytes.Repeat([]byte{1}, 32)); err == nil {
 		t.Fatal("expected a mismatched per-commitment secret to fail")
+	}
+	if _, err := Bolt3DeriveFromTweak(shares[0], make([]byte, 32)); err == nil {
+		t.Fatal("expected a zero tweak to fail")
 	}
 }
 

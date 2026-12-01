@@ -10,7 +10,8 @@ use js_sys::{Array, Uint8Array};
 use libtss::dkls_import::dkls_split_key;
 use libtss::{Ciphersuite, KeyShareHandle, ThresholdConfig};
 use libtss_wasm::dkls::{
-    bolt3_derive, bolt3_derive_public_keys, dkls_repair_assemble, dkls_repair_helper_term,
+    bolt3_derive, bolt3_derive_from_tweak, bolt3_derive_from_tweak_public_keys,
+    bolt3_derive_public_keys, dkls_repair_assemble, dkls_repair_helper_term,
     dkls_split_key as wasm_split_key,
 };
 use libtss_wasm::session::WasmRefreshSession;
@@ -75,6 +76,26 @@ fn bolt3_matches_the_bolt3_vector() {
             .verifying_key(),
         expected.as_slice()
     );
+}
+
+#[wasm_bindgen_test]
+fn bolt3_from_tweak_matches_the_bolt3_vector() {
+    let (handles, package) =
+        shares(&hex("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"));
+    let tweak = hex("cbcdd70fcfad15ea8e9e5c5a12365cf00912504f08ce01593689dd426bca9ff0");
+    let expected = hex("0235f2dbfaa89b57ec7b055afe29849ef7ddfeb1cefdb9ebdc43f5494984db29e5");
+    let derived = bolt3_derive_from_tweak(&to_wasm(&handles[0]), &tweak).unwrap();
+    assert_eq!(derived.group_verifying_key().to_vec(), expected);
+    let derived_package = bolt3_derive_from_tweak_public_keys(&package, &tweak)
+        .unwrap()
+        .to_vec();
+    assert_eq!(
+        libtss::PublicKeyPackage::deserialize(&derived_package)
+            .unwrap()
+            .verifying_key(),
+        expected.as_slice()
+    );
+    assert!(bolt3_derive_from_tweak(&to_wasm(&handles[0]), &[0u8; 32]).is_err());
 }
 
 #[wasm_bindgen_test]

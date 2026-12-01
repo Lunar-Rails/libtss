@@ -78,6 +78,8 @@ BOLT3_SECRET = bytes.fromhex("1f1e1d1c1b1a191817161514131211100f0e0d0c0b0a090807
 BOLT3_POINT = bytes.fromhex("025f7117a78150fe2ef97db7cfc83bd57b2e2c0d0dd25eaf467a4a1c2a45ce1486")
 BOLT3_LOCAL = bytes.fromhex("0235f2dbfaa89b57ec7b055afe29849ef7ddfeb1cefdb9ebdc43f5494984db29e5")
 BOLT3_REVOCATION = bytes.fromhex("02916e326636d19c33f13e8c0c3a03dd157f332f3e99c317c141dd865eb01f8ff0")
+# SHA256(per_commitment_point || basepoint): the tweak LND sends.
+BOLT3_TWEAK = bytes.fromhex("cbcdd70fcfad15ea8e9e5c5a12365cf00912504f08ce01593689dd426bca9ff0")
 
 
 def _package_key(raw: bytes) -> bytes:
@@ -98,6 +100,14 @@ def test_bolt3_matches_the_bolt3_vectors():
     )
     with pytest.raises(TssError):
         dkls.bolt3_derive_revocation(shares[0], BOLT3_POINT, b"\x01" * 32)
+
+
+def test_bolt3_from_tweak_matches_the_bolt3_vector():
+    shares, package = dkls.split_key(Ciphersuite.SECP256K1_ECDSA, BOLT3_BASE_SECRET, 3, 2)
+    assert dkls.bolt3_derive_from_tweak(shares[0], BOLT3_TWEAK).group_verifying_key == BOLT3_LOCAL
+    assert _package_key(dkls.bolt3_derive_from_tweak_public_keys(package, BOLT3_TWEAK)) == BOLT3_LOCAL
+    with pytest.raises(TssError):
+        dkls.bolt3_derive_from_tweak(shares[0], bytes(32))
 
 
 @pytest.mark.parametrize("min_signers", [65538, -65534, 1, 4])

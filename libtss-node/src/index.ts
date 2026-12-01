@@ -237,6 +237,40 @@ export function bolt3DeriveRevocationPublicKeys(
 }
 
 /**
+ * BOLT 3 derivation from the 32-byte tweak
+ * `SHA256(perCommitmentPoint || basepoint)` instead of the point
+ * (`basepoint + tweak·G`), for a signer that is given only the tweak, as
+ * LND's remote signer is. Every party derives with the same tweak; it is only
+ * added to the share, never multiplied.
+ */
+export function bolt3DeriveFromTweak(
+	keyShare: KeyShareHandle,
+	tweak: Uint8Array,
+): KeyShareHandle {
+	const outHandle: [bigint] = [0n];
+	checkStatus(
+		lib.tss_bolt3_derive_from_tweak(keyShare.handle, makeSlice(tweak), outHandle),
+	);
+	return new KeyShareHandle(outHandle[0]);
+}
+
+/** `bolt3DeriveFromTweak` on a serialized secp256k1 ECDSA public key package. */
+export function bolt3DeriveFromTweakPublicKeys(
+	publicKeys: Uint8Array,
+	tweak: Uint8Array,
+): Uint8Array {
+	const out = allocBuffer();
+	checkStatus(
+		lib.tss_bolt3_derive_from_tweak_pubkey_package(
+			makeSlice(publicKeys),
+			makeSlice(tweak),
+			out,
+		),
+	);
+	return readBuffer(out);
+}
+
+/**
  * This helper's DKLs23 repair term for `target`, as messages to send to the
  * target only, over a confidential, authenticated channel. `helpers` lists
  * the helper identifiers (no duplicates, at least `minSigners`, including this

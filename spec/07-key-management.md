@@ -177,8 +177,8 @@ Recommendation: derive keys as needed, refresh the master (root) shares periodic
 ## BOLT 3 Key Derivation (Lightning)
 
 `libtss::bolt3` exposes the BOLT 3 "Key Derivation" of DKLs23 secp256k1
-shares (C ABI: `tss_bolt3_derive`, `tss_bolt3_derive_revocation` and the
-`*_pubkey_package` variants):
+shares (C ABI: `tss_bolt3_derive`, `tss_bolt3_derive_revocation`,
+`tss_bolt3_derive_from_tweak` and the `*_pubkey_package` variants):
 
 - `bolt3_derive(share, per_commitment_point)`: `basepoint +
   SHA256(per_commitment_point || basepoint)·G` (`localpubkey`,
@@ -188,14 +188,23 @@ shares (C ABI: `tss_bolt3_derive`, `tss_bolt3_derive_revocation` and the
 - `bolt3_derive_revocation(share, per_commitment_point, per_commitment_secret)`:
   `revocationpubkey` and its private key, once the counterparty reveals the
   per-commitment secret; the secret must match the point.
-- `bolt3_derive_public_keys` / `bolt3_derive_revocation_public_keys` derive
-  the public key package without a share.
+- `bolt3_derive_from_tweak(share, tweak)`: the `bolt3_derive` result from the
+  tweak `SHA256(per_commitment_point || basepoint)` instead of the point, for
+  a signer that is given only the tweak (LND's remote signer receives
+  `single_tweak`, never the point).
+- `bolt3_derive_public_keys`, `bolt3_derive_revocation_public_keys` and
+  `bolt3_derive_from_tweak_public_keys` derive the public key package without
+  a share.
 
-Each party computes the tweak from public points, so no caller-chosen scalar
-reaches the shares; raw additive or multiplicative tweaks are not exposed.
-Points are 33-byte compressed SEC1; the secret is a 32-byte big-endian
-scalar. A derived share keeps the base share's OT state: a counterparty banned
-under a derived key is banned for the base key and every key derived from it.
+Each party computes every multiplicative factor from public points; a raw
+multiplicative tweak is not exposed, because a caller-chosen factor moves an
+approved signature to the base key. The one caller-supplied scalar is the
+tweak `bolt3_derive_from_tweak` takes, and it is only ever added: a signature
+under `X + t·G` is one under `X` on `m + r·t`, and `t` is fixed before `r`.
+Points are 33-byte compressed SEC1; the secret and the tweak are 32-byte
+big-endian scalars. A derived share keeps the base share's OT state: a
+counterparty banned under a derived key is banned for the base key and every
+key derived from it.
 
 ## Share Refresh
 

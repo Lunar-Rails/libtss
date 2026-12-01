@@ -135,6 +135,12 @@ const NativeLibtss = {
 	bolt3DeriveRevocationPubkeyPackage: jest.fn(async () => {
 		return nextQueued(stringQueue, "bolt3DeriveRevocationPubkeyPackage");
 	}),
+	bolt3DeriveFromTweak: jest.fn(async () => {
+		return nextQueued(stringQueue, "bolt3DeriveFromTweak");
+	}),
+	bolt3DeriveFromTweakPubkeyPackage: jest.fn(async () => {
+		return nextQueued(stringQueue, "bolt3DeriveFromTweakPubkeyPackage");
+	}),
 	refreshReceiver: jest.fn(async () => {
 		return nextQueued(refreshReceiverQueue, "refreshReceiver");
 	}),

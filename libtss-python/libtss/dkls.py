@@ -128,6 +128,31 @@ def bolt3_derive_revocation_public_keys(
     return buffer_to_bytes(out)
 
 
+def bolt3_derive_from_tweak(key_share: KeyShareHandle, tweak: bytes) -> KeyShareHandle:
+    """BOLT 3 derivation from the 32-byte tweak instead of the point.
+
+    Computes ``basepoint + tweak·G``, where the tweak is
+    ``SHA256(per_commitment_point || basepoint)``, for a signer that is given
+    only the tweak, as LND's remote signer is. Every party derives with the
+    same tweak; it is only added to the share, never multiplied.
+    """
+    out = ctypes.c_uint64()
+    check_status(get_lib().tss_bolt3_derive_from_tweak(
+        key_share.raw, make_slice(tweak), ctypes.byref(out),
+    ))
+    return KeyShareHandle(out.value)
+
+
+def bolt3_derive_from_tweak_public_keys(public_keys: bytes, tweak: bytes) -> bytes:
+    """:func:`bolt3_derive_from_tweak` on a serialized secp256k1 ECDSA public key
+    package."""
+    out = TssBuffer()
+    check_status(get_lib().tss_bolt3_derive_from_tweak_pubkey_package(
+        make_slice(public_keys), make_slice(tweak), ctypes.byref(out),
+    ))
+    return buffer_to_bytes(out)
+
+
 def repair_helper_term(
     key_share: KeyShareHandle,
     helpers: list[int],

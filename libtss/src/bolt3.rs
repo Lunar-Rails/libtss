@@ -2,17 +2,22 @@
 //!
 //! Lightning derives a key for every commitment from a base key and the
 //! per-commitment point (BOLT 3, "Key Derivation"). Each party applies the
-//! derivation to its own share; the tweak is computed from public points,
-//! so no caller-chosen scalar reaches the shares.
+//! derivation to its own share. The tweak is computed from public points,
+//! except in [`bolt3_derive_from_tweak`], which takes the tweak itself for a
+//! signer that is given it without the point, as LND's remote signer is. That
+//! tweak is only ever added to a share, never multiplied.
 //!
 //! A derived share keeps the base share's pairwise OT state, so an abort that
 //! bans a counterparty under a derived key applies to the base key and every
 //! key derived from it.
 
+use std::collections::BTreeMap;
+
 use dkls23_secp256k1::protocols::bolt3::Bolt3Error;
-use dkls23_secp256k1::PublicKeyPackage as DklsPublicKeyPackage;
+use dkls23_secp256k1::protocols::{Parameters, PartyIndex};
+use dkls23_secp256k1::{Party, PublicKeyPackage as DklsPublicKeyPackage};
 use k256::elliptic_curve::ff::PrimeField;
-use k256::{AffinePoint, PublicKey, Scalar};
+use k256::{AffinePoint, ProjectivePoint, PublicKey, Scalar};
 use zeroize::Zeroize;
 
 use crate::dkls::convert_public_key_package;
@@ -93,6 +98,39 @@ pub fn bolt3_derive_revocation_public_keys(
     convert_public_key_package(&derived)
 }
 
+/// Derive the key share for a commitment from the tweak
+/// `SHA256(per_commitment_point || basepoint)` instead of the point:
+/// `basepoint + tweak·G`. For a signer that is given the tweak but not the
+/// point, as LND's remote signer is (`SignDescriptor.single_tweak`). With that
+/// hash as the tweak, the result is the share [`bolt3_derive`] gives.
+///
+/// `tweak` is a 32-byte big-endian scalar, nonzero and below the group order.
+/// It is only ever added to the share, never multiplied. Every party derives
+/// with the same tweak. The input handle stays valid.
+pub fn bolt3_derive_from_tweak(
+    key_share: &KeyShareHandle,
+    tweak: &[u8],
+) -> Result<KeyShareHandle, TssError> {
+    require_secp256k1(key_share.ciphersuite())?;
+    let tweak = parse_tweak(tweak)?;
+    let party = keyshare::clone_dkls_party(key_share)?;
+    let package = keyshare::clone_dkls_pubkey(key_share)?;
+    let derived = shift_party(party, &tweak)?;
+    let derived_package = shift_package(&package, &tweak)?;
+    keyshare::from_dkls_dkg(derived, derived_package)
+}
+
+/// [`bolt3_derive_from_tweak`] on a public key package: the derived group key
+/// and verifying shares, without a share.
+pub fn bolt3_derive_from_tweak_public_keys(
+    package: &PublicKeyPackage,
+    tweak: &[u8],
+) -> Result<PublicKeyPackage, TssError> {
+    let tweak = parse_tweak(tweak)?;
+    let derived = shift_package(&to_dkls_package(package)?, &tweak)?;
+    convert_public_key_package(&derived)
+}
+
 fn require_secp256k1(suite: Ciphersuite) -> Result<(), TssError> {
     if suite == Ciphersuite::Secp256k1ECDSA {
         Ok(())
@@ -128,4 +166,64 @@ fn parse_scalar(bytes: &[u8]) -> Result<Scalar, TssError> {
 fn to_dkls_package(package: &PublicKeyPackage) -> Result<DklsPublicKeyPackage, TssError> {
     require_secp256k1(package.suite())?;
     crate::dkls_package::to_dkls_package::<k256::Secp256k1>(package)
+}
+
+fn parse_tweak(bytes: &[u8]) -> Result<Scalar, TssError> {
+    let repr: [u8; 32] = bytes
+        .try_into()
+        .map_err(|_| TssError::InvalidConfig("tweak must be 32 bytes".into()))?;
+    let tweak = Option::<Scalar>::from(Scalar::from_repr(repr.into()))
+        .ok_or_else(|| TssError::InvalidConfig("invalid tweak".into()))?;
+    if bool::from(tweak.is_zero()) {
+        return Err(bolt3_error(Bolt3Error::HashOutOfRange));
+    }
+    Ok(tweak)
+}
+
+// DKLs23 0.6.2 has no derivation from a given tweak, so the two shifts below
+// apply `x ↦ x + t` here, as its private `ShareMap` does with a factor of one.
+fn shift_party(mut party: Party, tweak: &Scalar) -> Result<Party, TssError> {
+    if party.pk == AffinePoint::IDENTITY {
+        return Err(bolt3_error(Bolt3Error::IdentityPublicKey));
+    }
+    let pk = (ProjectivePoint::from(party.pk) + ProjectivePoint::GENERATOR * tweak).to_affine();
+    if pk == AffinePoint::IDENTITY {
+        return Err(bolt3_error(Bolt3Error::IdentityPublicKey));
+    }
+    party.poly_point += tweak;
+    party.pk = pk;
+    party.derivation_data.poly_point = party.poly_point;
+    party.derivation_data.pk = pk;
+    party.address = dkls23_secp256k1::compute_eth_address(&pk);
+    Ok(party)
+}
+
+fn shift_package(
+    package: &DklsPublicKeyPackage,
+    tweak: &Scalar,
+) -> Result<DklsPublicKeyPackage, TssError> {
+    let offset = ProjectivePoint::GENERATOR * tweak;
+    let shift = |point: &AffinePoint| (ProjectivePoint::from(*point) + offset).to_affine();
+    if *package.verifying_key() == AffinePoint::IDENTITY {
+        return Err(bolt3_error(Bolt3Error::IdentityPublicKey));
+    }
+    let verifying_key = shift(package.verifying_key());
+    if verifying_key == AffinePoint::IDENTITY {
+        return Err(bolt3_error(Bolt3Error::IdentityPublicKey));
+    }
+    let mut verifying_shares = BTreeMap::new();
+    for index in 1..=package.share_count() {
+        let party_index = PartyIndex::new(index).map_err(|_| TssError::InvalidIdentifier)?;
+        let share = package
+            .verifying_share(party_index)
+            .ok_or_else(|| TssError::DeserializeFailed("missing verifying share".into()))?;
+        verifying_shares.insert(party_index, shift(share));
+    }
+    let parameters = Parameters::new(package.threshold(), package.share_count())
+        .map_err(|error| TssError::InvalidConfig(error.to_string()))?;
+    Ok(DklsPublicKeyPackage::new(
+        verifying_key,
+        verifying_shares,
+        parameters,
+    ))
 }

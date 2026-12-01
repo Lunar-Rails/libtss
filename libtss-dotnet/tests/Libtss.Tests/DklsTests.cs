@@ -159,6 +159,8 @@ public class DklsTests
     private static readonly byte[] Bolt3Point = Convert.FromHexString("025f7117a78150fe2ef97db7cfc83bd57b2e2c0d0dd25eaf467a4a1c2a45ce1486");
     private static readonly byte[] Bolt3Local = Convert.FromHexString("0235f2dbfaa89b57ec7b055afe29849ef7ddfeb1cefdb9ebdc43f5494984db29e5");
     private static readonly byte[] Bolt3Revocation = Convert.FromHexString("02916e326636d19c33f13e8c0c3a03dd157f332f3e99c317c141dd865eb01f8ff0");
+    // SHA256(per_commitment_point || basepoint): the tweak LND sends.
+    private static readonly byte[] Bolt3Tweak = Convert.FromHexString("cbcdd70fcfad15ea8e9e5c5a12365cf00912504f08ce01593689dd426bca9ff0");
 
     // suite (1) + min_signers (2) + verifying key length (4) + verifying key
     private static byte[] PackageKey(byte[] raw) => raw[7..(7 + BitConverter.ToInt32(raw, 3))];
@@ -176,6 +178,18 @@ public class DklsTests
         Assert.Equal(Bolt3Revocation, PackageKey(DklsOperations.Bolt3DeriveRevocationPublicKeys(package, Bolt3Point)));
         Assert.Throws<TssException>(() =>
             DklsOperations.Bolt3DeriveRevocation(shares[0], Bolt3Point, Enumerable.Repeat((byte)1, 32).ToArray()));
+        foreach (var h in shares) h.Dispose();
+    }
+
+    [Fact]
+    public void Bolt3FromTweakMatchesTheBolt3Vector()
+    {
+        var (shares, package) = DklsOperations.SplitKey(
+            Ciphersuite.Secp256k1ECDSA, (byte[])Bolt3BaseSecret.Clone(), 3, 2);
+        using var local = DklsOperations.Bolt3DeriveFromTweak(shares[0], Bolt3Tweak);
+        Assert.Equal(Bolt3Local, local.GroupVerifyingKey);
+        Assert.Equal(Bolt3Local, PackageKey(DklsOperations.Bolt3DeriveFromTweakPublicKeys(package, Bolt3Tweak)));
+        Assert.Throws<TssException>(() => DklsOperations.Bolt3DeriveFromTweak(shares[0], new byte[32]));
         foreach (var h in shares) h.Dispose();
     }
 

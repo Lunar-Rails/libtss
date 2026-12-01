@@ -189,6 +189,7 @@ const BOLT3_LOCAL_PUBLIC_KEY: &str =
     "0235f2dbfaa89b57ec7b055afe29849ef7ddfeb1cefdb9ebdc43f5494984db29e5";
 const BOLT3_REVOCATION_PUBLIC_KEY: &str =
     "02916e326636d19c33f13e8c0c3a03dd157f332f3e99c317c141dd865eb01f8ff0";
+const BOLT3_LOCAL_TWEAK: &str = "cbcdd70fcfad15ea8e9e5c5a12365cf00912504f08ce01593689dd426bca9ff0";
 
 fn package_key(package: &[u8]) -> Vec<u8> {
     libtss::PublicKeyPackage::deserialize(package)
@@ -205,9 +206,11 @@ fn bolt3_derivations_through_the_c_api() {
     let keys = split(SUITE_SECP256K1_ECDSA, &hex(BOLT3_BASE_SECRET), &[]).unwrap();
     let point = hex(BOLT3_PER_COMMITMENT_POINT);
     let secret = hex(BOLT3_PER_COMMITMENT_SECRET);
+    let tweak = hex(BOLT3_LOCAL_TWEAK);
 
     let mut derived = Vec::new();
     let mut revocation = Vec::new();
+    let mut from_tweak = Vec::new();
     for key in &keys {
         let mut out = 0;
         assert_eq!(tss_bolt3_derive(*key, slice(&point), &mut out), TSS_OK);
@@ -217,10 +220,17 @@ fn bolt3_derivations_through_the_c_api() {
             TSS_OK
         );
         revocation.push(out);
+        assert_eq!(
+            tss_bolt3_derive_from_tweak(*key, slice(&tweak), &mut out),
+            TSS_OK
+        );
+        from_tweak.push(out);
     }
     assert_eq!(group_key(derived[0]), hex(BOLT3_LOCAL_PUBLIC_KEY));
     assert_eq!(group_key(revocation[0]), hex(BOLT3_REVOCATION_PUBLIC_KEY));
     assert_eq!(run_dkls_sign(&derived[..2], &[5u8; 32]).len(), 64);
+    assert_eq!(group_key(from_tweak[0]), hex(BOLT3_LOCAL_PUBLIC_KEY));
+    assert_eq!(run_dkls_sign(&from_tweak[..2], &[5u8; 32]).len(), 64);
 
     let mut package = TssBuffer::empty();
     assert_eq!(tss_handle_pubkey_package(keys[0], &mut package), TSS_OK);
@@ -242,13 +252,30 @@ fn bolt3_derivations_through_the_c_api() {
         package_key(&take_buffer(&mut out)),
         hex(BOLT3_REVOCATION_PUBLIC_KEY)
     );
+    assert_eq!(
+        tss_bolt3_derive_from_tweak_pubkey_package(slice(&package), slice(&tweak), &mut out),
+        TSS_OK
+    );
+    assert_eq!(
+        package_key(&take_buffer(&mut out)),
+        hex(BOLT3_LOCAL_PUBLIC_KEY)
+    );
 
     let mut out = 0;
     assert_eq!(
         tss_bolt3_derive_revocation(keys[0], slice(&point), slice(&[1u8; 32]), &mut out),
         TSS_ERR_TWEAK
     );
-    for key in keys.into_iter().chain(derived).chain(revocation) {
+    assert_eq!(
+        tss_bolt3_derive_from_tweak(keys[0], slice(&[0u8; 32]), &mut out),
+        TSS_ERR_TWEAK
+    );
+    for key in keys
+        .into_iter()
+        .chain(derived)
+        .chain(revocation)
+        .chain(from_tweak)
+    {
         tss_handle_free(key);
     }
 }

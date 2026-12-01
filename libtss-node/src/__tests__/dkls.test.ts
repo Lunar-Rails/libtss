@@ -2,6 +2,8 @@ import { createECDH } from "node:crypto";
 import type { KeyShareHandle } from "../handle";
 import {
 	bolt3Derive,
+	bolt3DeriveFromTweak,
+	bolt3DeriveFromTweakPublicKeys,
 	bolt3DerivePublicKeys,
 	bolt3DeriveRevocation,
 	bolt3DeriveRevocationPublicKeys,
@@ -139,6 +141,9 @@ const BOLT3_LOCAL =
 	"0235f2dbfaa89b57ec7b055afe29849ef7ddfeb1cefdb9ebdc43f5494984db29e5";
 const BOLT3_REVOCATION =
 	"02916e326636d19c33f13e8c0c3a03dd157f332f3e99c317c141dd865eb01f8ff0";
+// SHA256(per_commitment_point || basepoint): the tweak LND sends.
+const BOLT3_TWEAK =
+	"cbcdd70fcfad15ea8e9e5c5a12365cf00912504f08ce01593689dd426bca9ff0";
 
 // suite (1) + min_signers (2) + verifying key length (4) + verifying key
 const packageKey = (raw: Uint8Array) =>
@@ -184,6 +189,29 @@ describe("BOLT 3 derivation", () => {
 			).toThrow();
 		} finally {
 			freeAll([...keyShares, local, revocation]);
+		}
+	});
+
+	it("derives the same key from the tweak", () => {
+		const { keyShares, publicKeys } = dklsSplitKey(
+			Ciphersuite.Secp256k1ECDSA,
+			hex(BOLT3_BASE_SECRET),
+			3,
+			2,
+		);
+		const local = bolt3DeriveFromTweak(keyShares[0], hex(BOLT3_TWEAK));
+		try {
+			expect(Buffer.from(local.groupVerifyingKey()).toString("hex")).toBe(
+				BOLT3_LOCAL,
+			);
+			expect(
+				packageKey(bolt3DeriveFromTweakPublicKeys(publicKeys, hex(BOLT3_TWEAK))),
+			).toBe(BOLT3_LOCAL);
+			expect(() =>
+				bolt3DeriveFromTweak(keyShares[0], new Uint8Array(32)),
+			).toThrow();
+		} finally {
+			freeAll([...keyShares, local]);
 		}
 	});
 });

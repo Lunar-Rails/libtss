@@ -404,6 +404,8 @@ const BOLT3_LOCAL_PUBLIC_KEY: &str =
     "0235f2dbfaa89b57ec7b055afe29849ef7ddfeb1cefdb9ebdc43f5494984db29e5";
 const BOLT3_REVOCATION_PUBLIC_KEY: &str =
     "02916e326636d19c33f13e8c0c3a03dd157f332f3e99c317c141dd865eb01f8ff0";
+// SHA256(per_commitment_point || basepoint): the tweak LND sends.
+const BOLT3_LOCAL_TWEAK: &str = "cbcdd70fcfad15ea8e9e5c5a12365cf00912504f08ce01593689dd426bca9ff0";
 
 fn hex(value: &str) -> Vec<u8> {
     (0..value.len())
@@ -464,6 +466,48 @@ fn bolt3_derivations_match_the_bolt3_vectors_and_sign() {
 }
 
 #[test]
+fn bolt3_derive_from_tweak_matches_bolt3_derive_and_signs() {
+    use libtss::bolt3;
+
+    let suite = Ciphersuite::Secp256k1ECDSA;
+    let base = import(suite, &hex(BOLT3_BASE_SECRET), None);
+    let point = hex(BOLT3_PER_COMMITMENT_POINT);
+    let tweak = hex(BOLT3_LOCAL_TWEAK);
+    let hash = [6u8; 32];
+
+    let derived: BTreeMap<_, _> = base
+        .iter()
+        .map(|(id, share)| (*id, bolt3::bolt3_derive_from_tweak(share, &tweak).unwrap()))
+        .collect();
+    let local_key = derived[&id(1)].group_verifying_key();
+    assert_eq!(local_key, hex(BOLT3_LOCAL_PUBLIC_KEY));
+    assert_eq!(
+        derived[&id(1)].chain_code().unwrap(),
+        base[&id(1)].chain_code().unwrap()
+    );
+    for (id, share) in &base {
+        assert_eq!(
+            bolt3::bolt3_derive(share, &point)
+                .unwrap()
+                .public_key_package(),
+            derived[id].public_key_package()
+        );
+    }
+    assert_eq!(
+        &bolt3::bolt3_derive_from_tweak_public_keys(base[&id(1)].public_key_package(), &tweak)
+            .unwrap(),
+        derived[&id(1)].public_key_package()
+    );
+    let signers = BTreeMap::from([(id(2), &derived[&id(2)]), (id(3), &derived[&id(3)])]);
+    assert!(verifies(
+        suite,
+        &local_key,
+        &hash,
+        &sign(suite, &signers, hash).unwrap()
+    ));
+}
+
+#[test]
 fn bolt3_rejects_invalid_input() {
     use libtss::bolt3;
 
@@ -482,10 +526,37 @@ fn bolt3_rejects_invalid_input() {
         bolt3::bolt3_derive_revocation(share, &point, &[1u8; 31]),
         Err(TssError::InvalidConfig(_))
     ));
+    assert!(matches!(
+        bolt3::bolt3_derive_from_tweak(share, &[1u8; 31]),
+        Err(TssError::InvalidConfig(_))
+    ));
+    assert!(matches!(
+        bolt3::bolt3_derive_from_tweak(share, &[0xffu8; 32]),
+        Err(TssError::InvalidConfig(_))
+    ));
+    assert!(matches!(
+        bolt3::bolt3_derive_from_tweak(share, &[0u8; 32]),
+        Err(TssError::TweakError(_))
+    ));
+    let cancelling: [u8; 32] = {
+        use k256::elliptic_curve::ff::PrimeField;
+        let secret: [u8; 32] = hex(BOLT3_BASE_SECRET).try_into().unwrap();
+        (-k256::Scalar::from_repr(secret.into()).unwrap())
+            .to_repr()
+            .into()
+    };
+    assert!(matches!(
+        bolt3::bolt3_derive_from_tweak(share, &cancelling),
+        Err(TssError::TweakError(_))
+    ));
 
     let r1 = import(Ciphersuite::Secp256r1ECDSA, &[0x42u8; 32], None);
     assert!(matches!(
         bolt3::bolt3_derive(&r1[&id(1)], &point),
+        Err(TssError::ProtocolMismatch)
+    ));
+    assert!(matches!(
+        bolt3::bolt3_derive_from_tweak(&r1[&id(1)], &[1u8; 32]),
         Err(TssError::ProtocolMismatch)
     ));
 }
@@ -609,6 +680,10 @@ fn bolt3_package_derivation_requires_indices_one_to_n() {
     );
     assert!(matches!(
         libtss::bolt3::bolt3_derive_public_keys(&gapped, &hex(BOLT3_PER_COMMITMENT_POINT)),
+        Err(TssError::InvalidIdentifier)
+    ));
+    assert!(matches!(
+        libtss::bolt3::bolt3_derive_from_tweak_public_keys(&gapped, &hex(BOLT3_LOCAL_TWEAK)),
         Err(TssError::InvalidIdentifier)
     ));
 }
