@@ -126,6 +126,43 @@ func Bolt3DeriveRevocationPublicKeys(pubkeyPackage, perCommitmentPoint []byte) (
 	return bufferToBytes(&out), nil
 }
 
+// Bolt3DeriveFromTweak derives the BOLT 3 key share for a commitment from the
+// tweak SHA256(perCommitmentPoint || basepoint) instead of the point:
+// basepoint + tweak·G. It is for a signer that is given only the tweak, as
+// LND's remote signer is. tweak is a 32-byte big-endian scalar, nonzero and
+// below the group order; every party derives with the same tweak. It is only
+// added to the share, never multiplied. The input handle stays valid.
+func Bolt3DeriveFromTweak(keyShare *KeyShareHandle, tweak []byte) (*KeyShareHandle, error) {
+	if err := checkNonNil("keyShare", keyShare); err != nil {
+		return nil, err
+	}
+	var out C.TssHandle
+	if err := keyShare.use(func(handle C.TssHandle) error {
+		return callStatus(func() C.TssStatus {
+			return C.tss_bolt3_derive_from_tweak(handle, bytesToSlice(tweak), &out)
+		})
+	}); err != nil {
+		return nil, err
+	}
+	return newKeyShareHandle(out), nil
+}
+
+// Bolt3DeriveFromTweakPublicKeys applies Bolt3DeriveFromTweak to a serialized
+// secp256k1 ECDSA public key package and returns the derived package.
+func Bolt3DeriveFromTweakPublicKeys(pubkeyPackage, tweak []byte) ([]byte, error) {
+	var out C.struct_TssBuffer
+	if err := callStatus(func() C.TssStatus {
+		return C.tss_bolt3_derive_from_tweak_pubkey_package(
+			bytesToSlice(pubkeyPackage),
+			bytesToSlice(tweak),
+			&out,
+		)
+	}); err != nil {
+		return nil, err
+	}
+	return bufferToBytes(&out), nil
+}
+
 // DKLsRepairHelperTerm returns this helper's repair term for target as
 // messages to send to the target only, over a confidential, authenticated
 // channel. helpers lists the helper identifiers (any order, no duplicates, at

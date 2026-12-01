@@ -2,6 +2,8 @@ import { fromByteArray } from "base64-js";
 import { KeyShareHandle } from "../handle";
 import {
 	bolt3Derive,
+	bolt3DeriveFromTweak,
+	bolt3DeriveFromTweakPublicKeys,
 	bolt3DerivePublicKeys,
 	bolt3DeriveRevocation,
 	dklsRepairAssemble,
@@ -84,6 +86,26 @@ describe("DKLs23 bindings", () => {
 		expect(secret.every((b) => b === 0)).toBe(true);
 		expect(await bolt3DerivePublicKeys(Uint8Array.of(1), point)).toEqual(
 			Uint8Array.of(4, 4),
+		);
+	});
+
+	it("BOLT 3 derivation from a tweak sends the tweak as base64", async () => {
+		__mock.pushString("92");
+		__mock.pushString(fromByteArray(Uint8Array.of(5, 5)));
+		const tweak = new Uint8Array(32).fill(3);
+		expect(
+			(await bolt3DeriveFromTweak(new KeyShareHandle("1"), tweak)).handle,
+		).toBe("92");
+		expect(NativeLibtss.bolt3DeriveFromTweak).toHaveBeenCalledWith(
+			"1",
+			fromByteArray(tweak),
+		);
+		expect(
+			await bolt3DeriveFromTweakPublicKeys(Uint8Array.of(1), tweak),
+		).toEqual(Uint8Array.of(5, 5));
+		expect(NativeLibtss.bolt3DeriveFromTweakPubkeyPackage).toHaveBeenCalledWith(
+			fromByteArray(Uint8Array.of(1)),
+			fromByteArray(tweak),
 		);
 	});
 

@@ -165,6 +165,55 @@ pub extern "C" fn tss_bolt3_derive_revocation_pubkey_package(
     })
 }
 
+/// BOLT 3 derivation of a DKLs23 secp256k1 key share from the tweak
+/// `SHA256(per_commitment_point || basepoint)` instead of the point
+/// (`basepoint + tweak·G`), for a signer that is given only the tweak, as
+/// LND's remote signer is.
+///
+/// `tweak` is a 32-byte big-endian scalar, nonzero and below the group order;
+/// every party derives with the same tweak. It is only added to the share,
+/// never multiplied. `key_share` stays valid; `out_handle` receives the
+/// derived share. Non-secp256k1-ECDSA shares return `TSS_ERR_PROTO_MISMATCH`.
+#[no_mangle]
+pub extern "C" fn tss_bolt3_derive_from_tweak(
+    key_share: TssHandle,
+    tweak: TssSlice,
+    out_handle: *mut TssHandle,
+) -> TssStatus {
+    ffi_entry!({
+        let out = unsafe { out_handle.as_mut() }
+            .ok_or_else(|| libtss::TssError::InvalidConfig("out_handle is null".into()))?;
+        *out = 0;
+
+        let handle = borrow_key_share(key_share)?;
+        let derived = libtss::bolt3::bolt3_derive_from_tweak(&handle, checked_slice(tweak)?)?;
+        *out = derived.handle_id();
+        std::mem::forget(derived);
+        Ok(())
+    })
+}
+
+/// `tss_bolt3_derive_from_tweak` on a serialized secp256k1 ECDSA public key
+/// package: writes the derived package to `out_pubkey_package`.
+#[no_mangle]
+pub extern "C" fn tss_bolt3_derive_from_tweak_pubkey_package(
+    pubkey_package: TssSlice,
+    tweak: TssSlice,
+    out_pubkey_package: *mut TssBuffer,
+) -> TssStatus {
+    ffi_entry!({
+        let out = unsafe { out_pubkey_package.as_mut() }
+            .ok_or_else(|| libtss::TssError::InvalidConfig("out_pubkey_package is null".into()))?;
+        *out = TssBuffer::empty();
+
+        let package = libtss::PublicKeyPackage::deserialize(checked_slice(pubkey_package)?)?;
+        let derived =
+            libtss::bolt3::bolt3_derive_from_tweak_public_keys(&package, checked_slice(tweak)?)?;
+        *out = TssBuffer::from_vec(derived.serialize()?);
+        Ok(())
+    })
+}
+
 /// This helper's DKLs23 repair term for `target`, as a message blob (one
 /// message from this party to `target`). Send it to the target only, over
 /// a confidential, authenticated channel.

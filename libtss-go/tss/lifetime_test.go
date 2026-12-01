@@ -22,6 +22,10 @@ func TestNilArgumentsReturnErrors(t *testing.T) {
 			_, err := Bolt3DeriveRevocation(share, make([]byte, 33), make([]byte, 32))
 			return err
 		},
+		"Bolt3DeriveFromTweak": func() error {
+			_, err := Bolt3DeriveFromTweak(share, make([]byte, 32))
+			return err
+		},
 		"DeriveChild":    func() error { _, err := DeriveChild(share, 1); return err },
 		"DerivePath":     func() error { _, err := DerivePath(share, "m/1"); return err },
 		"ExportKeyShare": func() error { _, err := ExportKeyShare(share); return err },

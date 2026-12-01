@@ -558,6 +558,12 @@ pub fn bolt3_derive_public_keys(package: &PublicKeyPackage, per_commitment_point
     -> Result<PublicKeyPackage, TssError>;
 pub fn bolt3_derive_revocation_public_keys(package: &PublicKeyPackage, per_commitment_point: &[u8])
     -> Result<PublicKeyPackage, TssError>;
+/// bolt3_derive from the tweak SHA256(per_commitment_point || basepoint), for a
+/// signer given only the tweak (LND's remote signer). Only ever added.
+pub fn bolt3_derive_from_tweak(key_share: &KeyShareHandle, tweak: &[u8])
+    -> Result<KeyShareHandle, TssError>;
+pub fn bolt3_derive_from_tweak_public_keys(package: &PublicKeyPackage, tweak: &[u8])
+    -> Result<PublicKeyPackage, TssError>;
 ```
 
 See [07-key-management.md](07-key-management.md#bolt-3-key-derivation-lightning).

@@ -112,6 +112,33 @@ pub fn bolt3_derive_revocation_public_keys(
     Ok(Uint8Array::from(map_err(derived.serialize())?.as_slice()))
 }
 
+/// BOLT 3 derivation from the 32-byte tweak
+/// `SHA256(perCommitmentPoint || basepoint)` instead of the point
+/// (`basepoint + tweak·G`), for a signer that is given only the tweak, as
+/// LND's remote signer is. Every party derives with the same tweak; it is only
+/// added to the share, never multiplied.
+#[wasm_bindgen(js_name = "bolt3DeriveFromTweak")]
+pub fn bolt3_derive_from_tweak(
+    key_share: &WasmKeyShareHandle,
+    tweak: &[u8],
+) -> Result<WasmKeyShareHandle, JsValue> {
+    let inner = map_err(libtss::bolt3::bolt3_derive_from_tweak(&key_share.inner, tweak))?;
+    Ok(WasmKeyShareHandle { inner })
+}
+
+/// `bolt3DeriveFromTweak` on a serialized secp256k1 ECDSA public key package.
+#[wasm_bindgen(js_name = "bolt3DeriveFromTweakPublicKeys")]
+pub fn bolt3_derive_from_tweak_public_keys(
+    public_keys: &[u8],
+    tweak: &[u8],
+) -> Result<Uint8Array, JsValue> {
+    let package = map_err(PublicKeyPackage::deserialize(public_keys))?;
+    let derived = map_err(libtss::bolt3::bolt3_derive_from_tweak_public_keys(
+        &package, tweak,
+    ))?;
+    Ok(Uint8Array::from(map_err(derived.serialize())?.as_slice()))
+}
+
 /// This helper's DKLs23 repair term for `target`, as an encoded message
 /// blob to send to the target only, over a confidential, authenticated
 /// channel. `helpers` lists the helper identifiers (no duplicates, at least

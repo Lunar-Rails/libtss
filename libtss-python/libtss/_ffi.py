@@ -410,6 +410,14 @@ def _declare_signatures(lib: ctypes.CDLL) -> None:
         TssSlice, TssSlice, POINTER(TssBuffer),
     ]
 
+    lib.tss_bolt3_derive_from_tweak.restype = TssStatus
+    lib.tss_bolt3_derive_from_tweak.argtypes = [c_uint64, TssSlice, POINTER(c_uint64)]
+
+    lib.tss_bolt3_derive_from_tweak_pubkey_package.restype = TssStatus
+    lib.tss_bolt3_derive_from_tweak_pubkey_package.argtypes = [
+        TssSlice, TssSlice, POINTER(TssBuffer),
+    ]
+
     lib.tss_repair_helper_term.restype = TssStatus
     lib.tss_repair_helper_term.argtypes = [
         c_uint64, POINTER(c_uint16), c_size_t, CheckedU16, TssSlice,

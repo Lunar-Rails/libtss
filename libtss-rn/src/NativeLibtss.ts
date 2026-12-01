@@ -74,6 +74,11 @@ export interface NativeLibtssModule {
 		pubkeyPackage: string,
 		perCommitmentPoint: string,
 	): Promise<string>;
+	bolt3DeriveFromTweak(keyShareHandle: string, tweak: string): Promise<string>;
+	bolt3DeriveFromTweakPubkeyPackage(
+		pubkeyPackage: string,
+		tweak: string,
+	): Promise<string>;
 	handleFree(handle: string): Promise<void>;
 	sessionFree(handle: string): Promise<void>;
 	handleIdentifier(handle: string): Promise<number>;

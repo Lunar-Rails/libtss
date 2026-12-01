@@ -159,6 +159,49 @@ public static class DklsOperations
     }
 
     /// <summary>
+    /// BOLT 3 derivation from the 32-byte tweak <c>SHA256(perCommitmentPoint || basepoint)</c>
+    /// instead of the point (<c>basepoint + tweak·G</c>), for a signer that is given only the
+    /// tweak, as LND's remote signer is.
+    /// </summary>
+    /// <remarks>
+    /// Every party derives with the same tweak. It is only added to the share, never multiplied.
+    /// </remarks>
+    public static unsafe KeyShareHandle Bolt3DeriveFromTweak(KeyShareHandle keyShare, byte[] tweak)
+    {
+        ArgumentNullException.ThrowIfNull(keyShare);
+        ArgumentNullException.ThrowIfNull(tweak);
+        ulong handle;
+        int status;
+        using var share = keyShare.Lease();
+        fixed (byte* pTweak = tweak)
+        {
+            var slice = new TssSlice { Data = pTweak, Len = (nuint)tweak.Length };
+            status = Native.tss_bolt3_derive_from_tweak(share.Value, slice, &handle);
+        }
+        TssException.ThrowIfError(status);
+        return new KeyShareHandle(handle);
+    }
+
+    /// <summary><see cref="Bolt3DeriveFromTweak"/> on a serialized secp256k1 ECDSA public key package.</summary>
+    public static unsafe byte[] Bolt3DeriveFromTweakPublicKeys(byte[] publicKeyPackage, byte[] tweak)
+    {
+        ArgumentNullException.ThrowIfNull(publicKeyPackage);
+        ArgumentNullException.ThrowIfNull(tweak);
+        using var outPkg = new NativeTssBuffer();
+        int status;
+        fixed (byte* pPkg = publicKeyPackage)
+        fixed (byte* pTweak = tweak)
+        fixed (TssBuffer* pOut = &outPkg.Raw)
+        {
+            var pkg = new TssSlice { Data = pPkg, Len = (nuint)publicKeyPackage.Length };
+            var slice = new TssSlice { Data = pTweak, Len = (nuint)tweak.Length };
+            status = Native.tss_bolt3_derive_from_tweak_pubkey_package(pkg, slice, pOut);
+        }
+        TssException.ThrowIfError(status);
+        return outPkg.ToArray();
+    }
+
+    /// <summary>
     /// This helper's DKLs23 repair term for <paramref name="target"/>, as messages to send to
     /// the target only, over a confidential, authenticated channel.
     /// </summary>

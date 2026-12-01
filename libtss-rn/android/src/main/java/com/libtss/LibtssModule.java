@@ -222,6 +222,16 @@ public final class LibtssModule extends ReactContextBaseJavaModule {
     }
 
     @ReactMethod
+    public void bolt3DeriveFromTweak(String keyShareHandle, String tweak, Promise promise) {
+        resolve(promise, () -> nativeBolt3DeriveFromTweak(keyShareHandle, tweak));
+    }
+
+    @ReactMethod
+    public void bolt3DeriveFromTweakPubkeyPackage(String pubkeyPackage, String tweak, Promise promise) {
+        resolve(promise, () -> nativeBolt3DeriveFromTweakPubkeyPackage(pubkeyPackage, tweak));
+    }
+
+    @ReactMethod
     public void refreshReceiver(String keyShareHandle, double dealer, Promise promise) {
         resolve(promise, () -> nativeRefreshReceiver(keyShareHandle, identifierValue(dealer, "dealer")));
     }
@@ -397,6 +407,8 @@ public final class LibtssModule extends ReactContextBaseJavaModule {
     private static native String nativeBolt3Derive(String keyShareHandle, String perCommitmentPoint);
     private static native String nativeBolt3DeriveRevocation(String keyShareHandle, String perCommitmentPoint, String perCommitmentSecret);
     private static native String nativeBolt3DerivePubkeyPackage(String pubkeyPackage, String perCommitmentPoint, boolean revocation);
+    private static native String nativeBolt3DeriveFromTweak(String keyShareHandle, String tweak);
+    private static native String nativeBolt3DeriveFromTweakPubkeyPackage(String pubkeyPackage, String tweak);
     private static native Object[] nativeRefreshNext(String handle, String messages);
     private static native void nativeHandleFree(String handle);
     private static native void nativeSessionFree(String handle);

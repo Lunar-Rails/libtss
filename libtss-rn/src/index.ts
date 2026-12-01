@@ -250,3 +250,36 @@ export async function bolt3DeriveRevocationPublicKeys(
 		),
 	);
 }
+
+/**
+ * BOLT 3 derivation from the 32-byte tweak
+ * `SHA256(perCommitmentPoint || basepoint)` instead of the point
+ * (`basepoint + tweak·G`), for a signer that is given only the tweak, as
+ * LND's remote signer is. Every party derives with the same tweak; it is only
+ * added to the share, never multiplied.
+ */
+export async function bolt3DeriveFromTweak(
+	keyShare: KeyShareHandle,
+	tweak: Uint8Array,
+): Promise<KeyShareHandle> {
+	return new KeyShareHandle(
+		await native(() =>
+			NativeLibtss.bolt3DeriveFromTweak(keyShare.handle, encodeBase64(tweak)),
+		),
+	);
+}
+
+/** `bolt3DeriveFromTweak` on a serialized secp256k1 ECDSA public key package. */
+export async function bolt3DeriveFromTweakPublicKeys(
+	publicKeys: Uint8Array,
+	tweak: Uint8Array,
+): Promise<Uint8Array> {
+	return toByteArray(
+		await native(() =>
+			NativeLibtss.bolt3DeriveFromTweakPubkeyPackage(
+				encodeBase64(publicKeys),
+				encodeBase64(tweak),
+			),
+		),
+	);
+}

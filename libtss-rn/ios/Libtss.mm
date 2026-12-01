@@ -706,6 +706,54 @@ RCT_EXPORT_METHOD(bolt3DeriveRevocationPubkeyPackage:(NSString *)pubkeyPackage
   resolve(TakeBase64(out));
 }
 
+RCT_EXPORT_METHOD(bolt3DeriveFromTweak:(NSString *)keyShareHandle
+                  tweak:(NSString *)tweak
+                  resolve:(RCTPromiseResolveBlock)resolve
+                  reject:(RCTPromiseRejectBlock)reject)
+{
+  TssHandle keyShare = 0;
+  if (!ParseHandle(keyShareHandle, &keyShare, reject)) {
+    return;
+  }
+  NSData *tweakData = DecodeBase64(tweak, reject);
+  if (tweakData == nil) {
+    return;
+  }
+
+  TssHandle out = 0;
+  TssStatus status = tss_bolt3_derive_from_tweak(keyShare, MakeSlice(tweakData), &out);
+  if (status != TSS_OK) {
+    RejectStatus(reject, status);
+    return;
+  }
+
+  resolve(HandleString(out));
+}
+
+RCT_EXPORT_METHOD(bolt3DeriveFromTweakPubkeyPackage:(NSString *)pubkeyPackage
+                  tweak:(NSString *)tweak
+                  resolve:(RCTPromiseResolveBlock)resolve
+                  reject:(RCTPromiseRejectBlock)reject)
+{
+  NSData *package = DecodeBase64(pubkeyPackage, reject);
+  if (package == nil) {
+    return;
+  }
+  NSData *tweakData = DecodeBase64(tweak, reject);
+  if (tweakData == nil) {
+    return;
+  }
+
+  TssBuffer out{nullptr, 0};
+  TssStatus status = tss_bolt3_derive_from_tweak_pubkey_package(MakeSlice(package), MakeSlice(tweakData), &out);
+  if (status != TSS_OK) {
+    RejectStatus(reject, status);
+    return;
+  }
+
+  resolve(TakeBase64(out));
+}
+
 RCT_EXPORT_METHOD(refreshReceiver:(NSString *)keyShareHandle
                   dealer:(nonnull NSNumber *)dealer
                   resolve:(RCTPromiseResolveBlock)resolve

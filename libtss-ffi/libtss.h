@@ -144,6 +144,25 @@ TssStatus tss_bolt3_derive_revocation_pubkey_package(struct TssSlice pubkey_pack
                                                      struct TssSlice per_commitment_point,
                                                      struct TssBuffer *out_pubkey_package);
 
+// BOLT 3 derivation of a DKLs23 secp256k1 key share from the tweak
+// `SHA256(per_commitment_point || basepoint)` instead of the point
+// (`basepoint + tweak·G`), for a signer that is given only the tweak, as
+// LND's remote signer is.
+//
+// `tweak` is a 32-byte big-endian scalar, nonzero and below the group order;
+// every party derives with the same tweak. It is only added to the share,
+// never multiplied. `key_share` stays valid; `out_handle` receives the
+// derived share. Non-secp256k1-ECDSA shares return `TSS_ERR_PROTO_MISMATCH`.
+TssStatus tss_bolt3_derive_from_tweak(TssHandle key_share,
+                                      struct TssSlice tweak,
+                                      TssHandle *out_handle);
+
+// `tss_bolt3_derive_from_tweak` on a serialized secp256k1 ECDSA public key
+// package: writes the derived package to `out_pubkey_package`.
+TssStatus tss_bolt3_derive_from_tweak_pubkey_package(struct TssSlice pubkey_package,
+                                                     struct TssSlice tweak,
+                                                     struct TssBuffer *out_pubkey_package);
+
 // This helper's DKLs23 repair term for `target`, as a message blob (one
 // message from this party to `target`). Send it to the target only, over
 // a confidential, authenticated channel.

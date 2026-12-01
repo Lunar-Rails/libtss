@@ -892,6 +892,40 @@ Java_com_libtss_LibtssModule_nativeBolt3DerivePubkeyPackage(
 }
 
 extern "C" JNIEXPORT jstring JNICALL
+Java_com_libtss_LibtssModule_nativeBolt3DeriveFromTweak(JNIEnv* env, jclass, jstring keyShareHandle, jstring tweak) {
+    TssHandle key_share = 0;
+    if (!parse_handle(env, keyShareHandle, &key_share)) {
+        return nullptr;
+    }
+    WipedBytes tweak_bytes;
+    if (!decode_base64(env, tweak, &tweak_bytes)) {
+        return nullptr;
+    }
+    OwnedHandle out;
+    TssStatus status = tss_bolt3_derive_from_tweak(key_share, slice_of(tweak_bytes), &out.value);
+    if (!ensure_status(env, status)) {
+        return nullptr;
+    }
+    return take_handle(env, out);
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_libtss_LibtssModule_nativeBolt3DeriveFromTweakPubkeyPackage(
+    JNIEnv* env, jclass, jstring pubkeyPackage, jstring tweak) {
+    WipedBytes package;
+    WipedBytes tweak_bytes;
+    if (!decode_base64(env, pubkeyPackage, &package) || !decode_base64(env, tweak, &tweak_bytes)) {
+        return nullptr;
+    }
+    TssBuffer out{nullptr, 0};
+    TssStatus status = tss_bolt3_derive_from_tweak_pubkey_package(slice_of(package), slice_of(tweak_bytes), &out);
+    if (!ensure_status(env, status)) {
+        return nullptr;
+    }
+    return take_base64(env, out);
+}
+
+extern "C" JNIEXPORT jstring JNICALL
 Java_com_libtss_LibtssModule_nativeRefreshReceiver(
     JNIEnv* env, jclass, jstring keyShareHandle, jint dealer) {
     TssHandle key_share = 0;

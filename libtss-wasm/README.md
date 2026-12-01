@@ -217,7 +217,7 @@ console.log("Ed25519 signature (hex):", Buffer.from(sig1.signature).toString("he
 | `suiR1Address(ks)`      | Sui secp256r1 address (suite 7 only)                     |
 | `deriveChild(ks, n)`    | BIP-32 non-hardened child derivation                     |
 | `dklsSplitKey(...)`     | Import an existing ECDSA key as DKLs23 shares (trusted dealer) |
-| `bolt3Derive*(...)`     | BOLT 3 key derivation of DKLs23 secp256k1 shares / packages |
+| `bolt3Derive*(...)`     | BOLT 3 key derivation of DKLs23 secp256k1 shares / packages, from the point or (`bolt3DeriveFromTweak*`) the tweak |
 | `dklsRepairHelperTerm` / `dklsRepairAssemble` | DKLs23 share repair (authenticate the target; refresh after) |
 | `derivePath(ks, path)`  | BIP-32 path derivation (e.g. `"m/44/60/0/0"`)           |
 | `messageCount(buf)`     | Count TLV-framed messages in a buffer                    |
